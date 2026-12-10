@@ -9,8 +9,20 @@ import { Users } from "./users";
 async function Content() {
   if (!(await getAccess())?.admin) notFound();
   const [users, entries] = await Promise.all([
-    db.query<{ id: string; name: string; email: string; emailVerified: boolean; subject: string }>(
-      'SELECT u.id,u.name,u.email,u."emailVerified",a."accountId" AS subject FROM "user" u JOIN account a ON a."userId"=u.id AND a."providerId"=$1 ORDER BY u.name',
+    db.query<{
+      id: string;
+      name: string;
+      email: string;
+      emailVerified: boolean;
+      subject: string;
+      bucketCount: number;
+    }>(
+      `SELECT u.id,u.name,u.email,u."emailVerified",a."accountId" AS subject,
+         (SELECT count(*)::int FROM bucket_members m
+          JOIN managed_buckets b ON b.name=m.bucket_name
+          WHERE m.user_id=u.id AND b.status='active') AS "bucketCount"
+       FROM "user" u JOIN account a ON a."userId"=u.id AND a."providerId"=$1
+       ORDER BY u.name`,
       ["hackclub"],
     ),
     db.query<{ subject: string; allowed: boolean; admin: boolean; can_create: boolean | null }>(
@@ -30,6 +42,7 @@ async function Content() {
           name: user?.name ?? "Not signed in yet",
           email: user?.email ?? null,
           admin: Boolean(entry?.admin),
+          bucketCount: user?.bucketCount ?? 0,
           canCreate: user
             ? bucketCreationAllowed(subject, user, entry)
             : Boolean(entry?.admin || (entry?.allowed && entry?.can_create)),

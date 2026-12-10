@@ -11,6 +11,7 @@ type User = {
   admin: boolean;
   allowed: boolean;
   canCreate: boolean;
+  bucketCount: number;
 };
 
 export function Users({ users }: { users: User[] }) {
@@ -20,7 +21,13 @@ export function Users({ users }: { users: User[] }) {
   const visible = users.filter(
     (u) =>
       (filter === "all" ||
-        (filter === "admins" ? u.admin : filter === "allowed" ? u.allowed : !u.allowed)) &&
+        (filter === "admins"
+          ? u.admin
+          : filter === "creators"
+            ? u.canCreate
+            : filter === "collaborators"
+              ? u.allowed && !u.admin && !u.canCreate && u.bucketCount > 0
+              : !u.allowed)) &&
       [u.name, u.email, u.subject].some((v) => v?.toLowerCase().includes(search)),
   );
   return (
@@ -34,15 +41,15 @@ export function Users({ users }: { users: User[] }) {
         </p>
       </div>
       <section
-        aria-labelledby="grant-access"
+        aria-labelledby="unblock-account"
         className="rounded-xl border border-kumo-line bg-kumo-elevated p-5"
       >
-        <h3 id="grant-access" className="text-sm font-semibold">
-          Grant access
+        <h3 id="unblock-account" className="text-sm font-semibold">
+          Unblock an account
         </h3>
         <p className="mt-1 mb-4 text-sm text-kumo-subtle">
-          Anyone can sign in and be added to a bucket. Allow access here to unblock an account; this
-          does not grant bucket creation.
+          Anyone can sign in. Use this only to restore a blocked account, including someone who has
+          not signed in yet. Bucket membership and creation permissions stay unchanged.
         </p>
         <AccessForm />
       </section>
@@ -54,7 +61,8 @@ export function Users({ users }: { users: User[] }) {
         onFilterChange={setFilter}
         options={[
           { value: "all", label: "All" },
-          { value: "allowed", label: "Allowed" },
+          { value: "creators", label: "Bucket creators" },
+          { value: "collaborators", label: "Collaborators" },
           { value: "blocked", label: "Blocked" },
           { value: "admins", label: "Admins" },
         ]}
@@ -72,18 +80,31 @@ export function Users({ users }: { users: User[] }) {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="break-words text-sm font-medium">{u.name}</p>
-                  <Status active={u.allowed}>
-                    {u.admin ? "Administrator" : u.allowed ? "Allowed" : "Blocked"}
-                  </Status>
-                  {u.canCreate && !u.admin && <Status active>Bucket creator</Status>}
+                  {!u.allowed ? (
+                    <Status>Blocked</Status>
+                  ) : u.admin ? (
+                    <Status active>Administrator</Status>
+                  ) : u.canCreate ? (
+                    <Status active>Bucket creator</Status>
+                  ) : u.bucketCount > 0 ? (
+                    <Status>Bucket collaborator</Status>
+                  ) : (
+                    <span className="text-xs text-kumo-subtle">No bucket access</span>
+                  )}
                 </div>
                 {u.email && <p className="mt-1 break-all text-sm text-kumo-subtle">{u.email}</p>}
+                <p className="mt-1 text-xs text-kumo-subtle">
+                  {u.admin
+                    ? "All buckets"
+                    : `${u.bucketCount} assigned ${u.bucketCount === 1 ? "bucket" : "buckets"}`}
+                  {!u.allowed && " · Account blocked"}
+                </p>
                 <p className="mt-1 break-all text-xs text-kumo-subtle">
                   Auth ID: <span className="font-mono">{u.subject}</span>
                 </p>
               </div>
               {!u.admin && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 xl:max-w-[60%] xl:justify-end">
                   <AccessForm subject={u.subject} allowed={u.allowed} />
                   {u.allowed && <CreationForm subject={u.subject} canCreate={u.canCreate} />}
                   <PromoteButton
@@ -101,7 +122,7 @@ export function Users({ users }: { users: User[] }) {
             description={
               users.length
                 ? "Try a different search or status filter."
-                : "Grant access above to add your first user."
+                : "Users appear after signing in with Hack Club Auth."
             }
           />
         )}
@@ -109,7 +130,7 @@ export function Users({ users }: { users: User[] }) {
       <p className="text-xs text-kumo-subtle">
         Verified @hackclub.com accounts can create buckets automatically unless overridden. Other
         accounts need explicit creation permission. Bucket membership never grants creation rights.
-        Revoking account access also disables the user’s API keys.
+        Blocking an account also disables the user’s API keys.
       </p>
     </div>
   );

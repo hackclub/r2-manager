@@ -74,7 +74,7 @@ export function AccessForm({ subject, allowed }: { subject?: string; allowed?: b
       )}
       <input type="hidden" name="allowed" value={allowed ? "false" : "true"} />
       <Button type="submit" variant={subject ? "secondary" : "primary"} loading={pending}>
-        {allowed ? "Revoke access" : "Allow access"}
+        {allowed ? "Block account" : "Unblock account"}
       </Button>
       {message && <output className="text-sm text-kumo-subtle">{message}</output>}
     </form>
