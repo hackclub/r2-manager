@@ -63,3 +63,6 @@ BEGIN;
 ALTER TABLE bucket_members ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'manager'
   CHECK (role IN ('viewer', 'editor', 'manager'));
 COMMIT;
+
+-- Run before deploying separate bucket creation permissions. NULL uses the verified HQ default.
+ALTER TABLE app_access ADD COLUMN IF NOT EXISTS can_create boolean;

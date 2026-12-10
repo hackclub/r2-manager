@@ -7,7 +7,7 @@ import { createBucket } from "@/lib/buckets";
 
 export async function createBucketAction(_: string | null, form: FormData): Promise<string | null> {
   const a = await getAccess();
-  if (!a?.allowed) return "You do not have access to create buckets.";
+  if (!a?.canCreate) return "You do not have access to create buckets.";
   const [name, location, storageClass] = ["name", "location", "storageClass"].map((k) =>
     form.get(k),
   );

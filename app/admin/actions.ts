@@ -38,6 +38,25 @@ export async function allowUser(_: string | null, form: FormData) {
   }
 }
 
+export async function setBucketCreation(_: string | null, form: FormData) {
+  if (!(await getAccess())?.admin) return denied;
+  const subject = form.get("subject"),
+    value = form.get("canCreate");
+  if (
+    typeof subject !== "string" ||
+    !subject.trim() ||
+    subject.length > 200 ||
+    (value !== "true" && value !== "false")
+  )
+    return "Enter a valid Auth ID and permission.";
+  const { rowCount } = await db.query(
+    "INSERT INTO app_access(subject,allowed,can_create) VALUES($1,true,$2) ON CONFLICT(subject) DO UPDATE SET can_create=EXCLUDED.can_create WHERE NOT app_access.admin RETURNING subject",
+    [subject.trim(), value === "true"],
+  );
+  revalidatePath("/", "layout");
+  return rowCount ? "Bucket creation permission updated." : protectedAdmin;
+}
+
 export async function promoteUser(subject: unknown) {
   if (!(await getAccess())?.admin) return denied;
   if (typeof subject !== "string" || !subject.trim() || subject.length > 200)

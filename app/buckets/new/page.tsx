@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getAccess } from "@/lib/access";
 
 async function CreatePage() {
-  if (!(await getAccess())?.allowed) notFound();
+  if (!(await getAccess())?.canCreate) notFound();
   return redirect("/?create=1");
 }
 

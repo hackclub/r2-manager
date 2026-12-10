@@ -11,7 +11,7 @@ import { browsable } from "./sidebar-buckets";
 
 type Bucket = { name: string; status: string; created_at: string };
 
-export function BucketList({ buckets }: { buckets: Bucket[] }) {
+export function BucketList({ buckets, canCreate }: { buckets: Bucket[]; canCreate: boolean }) {
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
   useEffect(() => {
     const c = new AbortController();
@@ -96,7 +96,9 @@ export function BucketList({ buckets }: { buckets: Bucket[] }) {
           <p className="border-t border-kumo-line bg-kumo-elevated p-8 text-center text-sm text-kumo-subtle">
             {q
               ? "No buckets match your search."
-              : "No buckets yet. Create a bucket to get started."}
+              : canCreate
+                ? "No buckets yet. Create a bucket to get started."
+                : "No buckets shared with you yet. Ask a bucket manager to add you."}
           </p>
         )}
       </div>

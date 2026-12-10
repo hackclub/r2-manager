@@ -7,6 +7,8 @@ import { EmptyBucketForm } from "@/app/empty-bucket-form";
 import { DomainForm } from "@/app/domain-form";
 import { SettingForm } from "@/app/setting-form";
 import { DeleteBucketForm } from "@/app/delete-bucket-form";
+import { BucketMemberForm } from "@/app/bucket-member-form";
+import { bucketRoles, type BucketRole } from "@/lib/bucket-policy";
 import { db } from "@/lib/db";
 import { bucketAccess } from "@/lib/objects";
 import { locations } from "@/lib/format";
@@ -82,6 +84,15 @@ async function Settings({ params }: { params: Promise<{ name: string }> }) {
       [name],
     )
   ).rows.map((d) => ({ domain: d.hostname, reservation: d.status }));
+  const members = (
+    await db.query<{ id: string; name: string; subject: string | null; role: BucketRole }>(
+      `SELECT u.id,u.name,a."accountId" AS subject,m.role FROM bucket_members m
+       JOIN "user" u ON u.id=m.user_id
+       LEFT JOIN account a ON a."userId"=u.id AND a."providerId"='hackclub'
+       WHERE m.bucket_name=$1 ORDER BY u.name,u.id`,
+      [name],
+    )
+  ).rows;
   const details = bucket.status === "fulfilled" ? bucket.value : undefined;
   const publicAccess =
     (managed.status === "fulfilled" && managed.value.enabled) ||
@@ -135,6 +146,33 @@ async function Settings({ params }: { params: Promise<{ name: string }> }) {
           </dl>
         </div>
       </section>
+      <Section
+        title="Collaborators"
+        info="Add someone who has signed in with Hack Club Auth before. Access applies only to this bucket; app-wide access restrictions remain unchanged."
+      >
+        {members.length ? (
+          <ul className="mt-4 divide-y divide-kumo-line rounded-lg border border-kumo-line bg-kumo-base px-4">
+            {members.map((member) => (
+              <li key={member.id} className="flex items-center justify-between gap-4 py-3 text-sm">
+                <div className="min-w-0">
+                  <p className="break-words font-medium">{member.name}</p>
+                  {member.subject && (
+                    <p className="mt-1 break-all text-kumo-subtle">
+                      Hack Club Auth ID: {member.subject}
+                    </p>
+                  )}
+                </div>
+                <span className="shrink-0 text-kumo-subtle">{bucketRoles[member.role]}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 text-sm text-kumo-subtle">
+            No collaborators are assigned to this bucket.
+          </p>
+        )}
+        <BucketMemberForm bucket={name} />
+      </Section>
       <Section
         title="Custom Domains"
         info="Connect a subdomain of hackclub-assets.com to publicly serve this bucket."

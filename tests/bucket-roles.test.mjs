@@ -75,7 +75,9 @@ const { listBuckets } = await import("../lib/buckets");
 const { currentConsent, grantMatches, grantBinding } = await import("../lib/mcp/grant-policy");
 const { bucketAccess, withBucket } = await import("../lib/objects");
 const { issueKey, rollOwnedKey } = await import("../lib/api-keys");
-const { assignBucket, changeBucketRole } = await import("../app/admin/actions");
+const { assignBucket, changeBucketRole, setBucketCreation } = await import("../app/admin/actions");
+const { createBucketAction } = await import("../app/actions");
+const { addBucketMember } = await import("../app/bucket-membership-actions");
 const { saveSetting, addCustomDomain, changeCustomDomain } =
   await import("../app/settings-actions");
 const { createUploadUrl, deleteObject, createFolder, emptyBucket, deleteBucket } =
@@ -166,6 +168,9 @@ integration(
         "Bucket not found.",
       );
       expect(await change("manager")).toBe("Administrator access required.");
+      expect(
+        await addBucketMember(null, form({ bucket: "other", subject: "bob", role: "manager" })),
+      ).toBe("Bucket not found.");
       if (role === "viewer") {
         expect((await createUploadUrl("shared", "file.txt", 10)).error).toBe("Bucket not found.");
         expect(await deleteObject("shared", "file.txt")).toBe("Object not found.");
@@ -275,6 +280,69 @@ integration(
   },
 );
 
+integration(
+  "Manager adds existing Hack Club accounts with bucket-only roles and no escalation",
+  async () => {
+    const before = (await db.query("SELECT * FROM app_access ORDER BY subject")).rows;
+    for (const role of ["viewer", "editor", "manager"]) {
+      await db.query("DELETE FROM bucket_members WHERE bucket_name='other' AND user_id='bob'");
+      expect(await addBucketMember(null, form({ bucket: "other", subject: " bob ", role }))).toBe(
+        "Collaborator added.",
+      );
+      expect(
+        (
+          await db.query(
+            "SELECT role FROM bucket_members WHERE bucket_name='other' AND user_id='bob'",
+          )
+        ).rows,
+      ).toEqual([{ role }]);
+      asUser("bob");
+      expect((await bucketAccess("other")).role).toBe(role);
+      asUser();
+    }
+    await db.query(
+      "UPDATE bucket_members SET role='viewer' WHERE bucket_name='other' AND user_id='bob'",
+    );
+    expect(
+      await addBucketMember(null, form({ bucket: "other", subject: "bob", role: "manager" })),
+    ).toContain("already has access");
+    expect(
+      (
+        await db.query(
+          "SELECT role FROM bucket_members WHERE bucket_name='other' AND user_id='bob'",
+        )
+      ).rows,
+    ).toEqual([{ role: "viewer" }]);
+    expect((await db.query("SELECT * FROM app_access ORDER BY subject")).rows).toEqual(before);
+  },
+);
+
+integration("Manager membership action validates roles, accounts, and bucket locking", async () => {
+  for (const subject of ["", " ", "x".repeat(201)]) {
+    expect(
+      await addBucketMember(null, form({ bucket: "other", subject, role: "viewer" })),
+    ).toContain("valid Hack Club Auth ID");
+  }
+  expect(
+    await addBucketMember(null, form({ bucket: "other", subject: "bob", role: "owner" })),
+  ).toContain("Choose Viewer");
+  expect(
+    await addBucketMember(null, form({ bucket: "other", subject: "unknown", role: "viewer" })),
+  ).toContain("sign in");
+  expect(
+    await addBucketMember(null, form({ bucket: "missing", subject: "bob", role: "viewer" })),
+  ).toBe("Bucket not found.");
+  await withBucket("other", async () => {
+    expect(
+      await addBucketMember(null, form({ bucket: "other", subject: "bob", role: "viewer" })),
+    ).toContain("Another bucket operation");
+  });
+  expect(
+    (await db.query("SELECT 1 FROM bucket_members WHERE bucket_name='other' AND user_id='bob'"))
+      .rowCount,
+  ).toBe(0);
+});
+
 integration("bucket listings report effective admin roles and preserve member roles", async () => {
   await db.query("UPDATE bucket_members SET role='viewer' WHERE user_id='alice'");
   asUser();
@@ -283,6 +351,45 @@ integration("bucket listings report effective admin roles and preserve member ro
   expect((await listBuckets(access)).find((b) => b.name === "shared").role).toBe("manager");
   expect((await bucketAccess("shared")).role).toBe("manager");
 });
+
+integration("dashboard access without creation permission cannot create buckets", async () => {
+  access = { ...access, canCreate: false };
+  expect(
+    await createBucketAction(
+      null,
+      form({ name: "new-bucket", location: "", storageClass: "Standard" }),
+    ),
+  ).toBe("You do not have access to create buckets.");
+  expect(writes).toEqual([]);
+  expect((await db.query("SELECT 1 FROM managed_buckets WHERE name='new-bucket'")).rowCount).toBe(
+    0,
+  );
+});
+
+integration(
+  "creation overrides require admin and preserve blocking, membership, and migration overrides",
+  async () => {
+    const values = form({ subject: "bob", canCreate: "true" });
+    expect(await setBucketCreation(null, values)).toBe("Administrator access required.");
+    expect((await db.query("SELECT 1 FROM app_access WHERE subject='bob'")).rowCount).toBe(0);
+    const members = (await db.query("SELECT * FROM bucket_members ORDER BY bucket_name,user_id"))
+      .rows;
+    await db.query("INSERT INTO app_access(subject,allowed) VALUES('bob',false)");
+    asUser("admin", true);
+    expect(await setBucketCreation(null, values)).toBe("Bucket creation permission updated.");
+    expect(
+      (await db.query("SELECT allowed,can_create FROM app_access WHERE subject='bob'")).rows,
+    ).toEqual([{ allowed: false, can_create: true }]);
+    expect(
+      (await db.query("SELECT * FROM bucket_members ORDER BY bucket_name,user_id")).rows,
+    ).toEqual(members);
+    await db.query(await readFile(new URL("../db/bucket-creation.sql", import.meta.url), "utf8"));
+    expect(
+      (await db.query("SELECT allowed,can_create FROM app_access WHERE subject='bob'")).rows,
+    ).toEqual([{ allowed: false, can_create: true }]);
+    await db.query("DELETE FROM app_access WHERE subject='bob'");
+  },
+);
 
 integration("token binding requires the current consent and approved scopes", async () => {
   const scopes = ["r2:read", "r2:write"];

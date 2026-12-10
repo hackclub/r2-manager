@@ -6,6 +6,7 @@ import { Select } from "@cloudflare/kumo/components/select";
 import { ConfirmDialog, attempt } from "../confirm-dialog";
 import {
   allowUser,
+  setBucketCreation,
   assignBucket,
   promoteUser,
   removeBucketAccess,
@@ -79,6 +80,20 @@ export function AccessForm({ subject, allowed }: { subject?: string; allowed?: b
     </form>
   );
 }
+export function CreationForm({ subject, canCreate }: { subject: string; canCreate: boolean }) {
+  const [message, action, pending] = useActionState(setBucketCreation, null);
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="subject" value={subject} />
+      <input type="hidden" name="canCreate" value={String(!canCreate)} />
+      <Button type="submit" variant="secondary" loading={pending}>
+        {canCreate ? "Disable bucket creation" : "Allow bucket creation"}
+      </Button>
+      {message && <output className="text-sm text-kumo-subtle">{message}</output>}
+    </form>
+  );
+}
+
 export function AssignmentForm({
   bucket,
   users,

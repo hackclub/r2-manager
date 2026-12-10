@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AccessForm, PromoteButton } from "../forms";
+import { AccessForm, CreationForm, PromoteButton } from "../forms";
 import { EmptyState, ListControls, Status } from "../list-controls";
 
 type User = {
@@ -10,6 +10,7 @@ type User = {
   email: string | null;
   admin: boolean;
   allowed: boolean;
+  canCreate: boolean;
 };
 
 export function Users({ users }: { users: User[] }) {
@@ -29,7 +30,7 @@ export function Users({ users }: { users: User[] }) {
           Users <span className="ml-1 text-sm font-normal text-kumo-subtle">{users.length}</span>
         </h2>
         <p className="mt-1 text-sm text-kumo-subtle">
-          Control who can use R2 Manager and manage the workspace.
+          Manage account blocks, bucket creation permissions, and administrators.
         </p>
       </div>
       <section
@@ -40,7 +41,8 @@ export function Users({ users }: { users: User[] }) {
           Grant access
         </h3>
         <p className="mt-1 mb-4 text-sm text-kumo-subtle">
-          Enter a Hack Club Auth ID. The user must sign in once before you can assign them a bucket.
+          Anyone can sign in and be added to a bucket. Allow access here to unblock an account; this
+          does not grant bucket creation.
         </p>
         <AccessForm />
       </section>
@@ -73,6 +75,7 @@ export function Users({ users }: { users: User[] }) {
                   <Status active={u.allowed}>
                     {u.admin ? "Administrator" : u.allowed ? "Allowed" : "Blocked"}
                   </Status>
+                  {u.canCreate && !u.admin && <Status active>Bucket creator</Status>}
                 </div>
                 {u.email && <p className="mt-1 break-all text-sm text-kumo-subtle">{u.email}</p>}
                 <p className="mt-1 break-all text-xs text-kumo-subtle">
@@ -82,6 +85,7 @@ export function Users({ users }: { users: User[] }) {
               {!u.admin && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <AccessForm subject={u.subject} allowed={u.allowed} />
+                  {u.allowed && <CreationForm subject={u.subject} canCreate={u.canCreate} />}
                   <PromoteButton
                     subject={u.subject}
                     name={u.name === "Not signed in yet" ? u.subject : u.name}
@@ -103,8 +107,9 @@ export function Users({ users }: { users: User[] }) {
         )}
       </section>
       <p className="text-xs text-kumo-subtle">
-        Verified @hackclub.com accounts have access automatically unless blocked. Revoking access
-        also disables the user’s API keys.
+        Verified @hackclub.com accounts can create buckets automatically unless overridden. Other
+        accounts need explicit creation permission. Bucket membership never grants creation rights.
+        Revoking account access also disables the user’s API keys.
       </p>
     </div>
   );

@@ -31,7 +31,7 @@ async function Dashboard() {
               High-performance storage for files and objects with zero egress charges.
             </p>
           </div>
-          {access?.allowed && <CreateBucketDialog />}
+          {access?.canCreate && <CreateBucketDialog />}
         </div>
         {!access ? (
           <section className={notice}>
@@ -45,13 +45,14 @@ async function Dashboard() {
           <section className={notice}>
             <h2 className="font-semibold">Access required</h2>
             <p className="mt-2 text-sm text-kumo-subtle">
-              Access is automatic for verified @hackclub.com emails. For other accounts, give the
-              administrator your Hack Club Auth ID:
+              Your account cannot access R2 Manager. Contact an administrator with your Hack Club
+              Auth ID:
             </p>
             <code className="mt-3 block break-all text-sm">{access.subject ?? "Unavailable"}</code>
           </section>
         ) : (
           <BucketList
+            canCreate={access.canCreate}
             buckets={buckets.map((b) => ({ ...b, created_at: b.created_at.toISOString() }))}
           />
         )}
@@ -60,14 +61,19 @@ async function Dashboard() {
         <aside className="w-full shrink-0 border-t border-kumo-line p-6 xl:w-[310px] xl:border-l xl:border-t-0">
           <h2 className="font-medium">Your R2 buckets</h2>
           <div className="mt-5 flex justify-between border-b border-kumo-line pb-4 text-sm">
-            <span className="text-kumo-subtle">Buckets created</span>
+            <span className="text-kumo-subtle">Buckets available</span>
             <span>{buckets.length}</span>
           </div>
           <div className="mt-6 rounded-lg border border-kumo-line bg-kumo-elevated p-4 text-sm">
             <h3 className="font-medium">Get started</h3>
             <p className="mt-2 text-kumo-subtle">
-              Create a bucket, upload files, and create an API key for your apps.
+              {access.canCreate
+                ? "Create a bucket, upload files, and create an API key for your apps."
+                : "Ask a bucket manager to add you using your Hack Club Auth ID below. You can only access buckets shared with you."}
             </p>
+            {!access.canCreate && (
+              <code className="mt-3 block break-all text-xs">{access.subject}</code>
+            )}
           </div>
         </aside>
       )}

@@ -2,7 +2,7 @@ import { PageSkeleton } from "@/app/page-skeleton";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getAccess } from "@/lib/access";
-import { accessAllowed } from "@/lib/access-policy";
+import { accessAllowed, bucketCreationAllowed } from "@/lib/access-policy";
 import { db } from "@/lib/db";
 import { Users } from "./users";
 
@@ -13,7 +13,7 @@ async function Content() {
       'SELECT u.id,u.name,u.email,u."emailVerified",a."accountId" AS subject FROM "user" u JOIN account a ON a."userId"=u.id AND a."providerId"=$1 ORDER BY u.name',
       ["hackclub"],
     ),
-    db.query<{ subject: string; allowed: boolean; admin: boolean }>(
+    db.query<{ subject: string; allowed: boolean; admin: boolean; can_create: boolean | null }>(
       "SELECT * FROM app_access ORDER BY subject",
     ),
   ]);
@@ -30,6 +30,9 @@ async function Content() {
           name: user?.name ?? "Not signed in yet",
           email: user?.email ?? null,
           admin: Boolean(entry?.admin),
+          canCreate: user
+            ? bucketCreationAllowed(subject, user, entry)
+            : Boolean(entry?.admin || (entry?.allowed && entry?.can_create)),
           allowed: user
             ? accessAllowed(subject, user, entry)
             : Boolean(entry?.allowed || entry?.admin),
